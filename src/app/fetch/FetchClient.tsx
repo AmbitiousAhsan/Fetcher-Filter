@@ -22,14 +22,21 @@ export default function FetchClient() {
   const [filterResults, setFilterResults] = useState<any[] | null>(null);
 
   useEffect(() => {
+    const pref = search.get("profileId");
     fetch("/api/profiles")
       .then((r) => r.json())
       .then(async (ps) => {
         setProfiles(ps);
-        if (ps[0]) {
-          setSelectedProfiles([ps[0].id]);
-          const detail = await fetch(`/api/profiles/${ps[0].id}`).then((r) => r.json());
-          setTitles((detail.jobTitles || []).filter((t: any) => t.active).slice(0, 5).map((t: any) => t.title));
+        const initial = pref && ps.some((p: any) => p.id === pref)
+          ? [pref]
+          : ps.find((p: any) => p.ready)?.id
+            ? [ps.find((p: any) => p.ready).id]
+            : ps[0]
+              ? [ps[0].id]
+              : [];
+        if (initial.length) {
+          setSelectedProfiles(initial);
+          await loadTitlesForProfiles(initial);
         }
       });
 
@@ -65,6 +72,15 @@ export default function FetchClient() {
   );
 
   async function createPlan() {
+    const notReady = profiles.filter(
+      (p) => selectedProfiles.includes(p.id) && !p.ready
+    );
+    if (notReady.length) {
+      setMessage(
+        `Finish document setup first for: ${notReady.map((p) => p.name).join(", ")}. Go to Setup docs.`
+      );
+      return;
+    }
     setBusy(true);
     setMessage("");
     setFilterResults(null);
@@ -144,13 +160,27 @@ export default function FetchClient() {
     <div>
       <PageHeader
         title="Fetch planner"
-        subtitle="Select profiles, states, titles, and sources. Review the plan, then start."
+        subtitle="Fetch jobs first. Filtering runs afterward using each profile’s closed clients, hot leads, running DB, and the shared agency list."
+        actions={
+          <a className="btn" href="/setup">
+            Setup documents
+          </a>
+        }
       />
+
+      <div className="panel">
+        <ol className="flow-steps">
+          <li className="done">Setup documents</li>
+          <li className="current">Fetch jobs</li>
+          <li>Run filter</li>
+          <li>Review & export</li>
+        </ol>
+      </div>
 
       {message ? <div className="error-box" style={{ marginBottom: 16 }}>{message}</div> : null}
 
       <div className="panel">
-        <h2>1. Profiles</h2>
+        <h2>1. Profiles (must have documents ready)</h2>
         <div className="chip-grid">
           {profiles.map((p) => (
             <button
@@ -164,11 +194,21 @@ export default function FetchClient() {
                 setSelectedProfiles(next);
                 loadTitlesForProfiles(next);
               }}
+              title={p.ready ? "Ready" : (p.missing || []).join(", ")}
             >
               {p.name}
+              {!p.ready ? " · setup needed" : ""}
             </button>
           ))}
         </div>
+        {profiles.some((p) => selectedProfiles.includes(p.id) && !p.ready) ? (
+          <p className="muted" style={{ marginTop: 8 }}>
+            Selected profiles still need document setup.{" "}
+            <a href="/setup" style={{ color: "var(--accent)" }}>
+              Open setup
+            </a>
+          </p>
+        ) : null}
       </div>
 
       <div className="panel">
@@ -331,18 +371,33 @@ export default function FetchClient() {
               </button>
             ) : null}
             <button className="btn btn-primary" onClick={sendToFilter} disabled={busy}>
-              Send to filter
+              Run filter on fetched jobs
             </button>
           </div>
+          <p className="muted" style={{ marginTop: 8, fontSize: "0.85rem" }}>
+            Filtering uses each profile’s closed clients, hot leads, running database, and the shared staffing list.
+          </p>
         </div>
       ) : null}
 
       {filterResults ? (
         <div className="panel">
-          <div className="success-box">Fetched jobs sent through the shared filtering engine.</div>
-          <pre className="mono muted" style={{ marginTop: 12 }}>
-            {JSON.stringify(filterResults, null, 2)}
-          </pre>
+          <div className="success-box">Fetched jobs filtered. Open each batch to review clean vs blocked rows.</div>
+          <div className="stack" style={{ marginTop: 12 }}>
+            {filterResults.map((r: any) => (
+              <div key={r.batchId} className="row" style={{ justifyContent: "space-between" }}>
+                <span className="mono">{r.batchId.slice(0, 10)}…</span>
+                <span className="muted">{JSON.stringify(r.summary?.counts || {})}</span>
+                <button
+                  className="btn btn-primary"
+                  type="button"
+                  onClick={() => router.push(`/batches/${r.batchId}`)}
+                >
+                  Review batch
+                </button>
+              </div>
+            ))}
+          </div>
         </div>
       ) : null}
     </div>

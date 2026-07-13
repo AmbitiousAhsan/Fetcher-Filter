@@ -65,14 +65,17 @@ export default function DashboardPage() {
     <div>
       <PageHeader
         title="Dashboard"
-        subtitle="Plan → Fetch → Filter → Review → Export"
+        subtitle="Setup documents → Fetch → Filter → Review → Export"
         actions={
           <>
             <button className="btn" onClick={seed} disabled={seeding}>
               {seeding ? "Seeding…" : "Load sample data"}
             </button>
-            <Link className="btn btn-primary" href="/import">
-              Import fresh leads
+            <Link className="btn" href="/setup">
+              Setup documents
+            </Link>
+            <Link className="btn btn-primary" href="/fetch">
+              Fetch jobs
             </Link>
           </>
         }

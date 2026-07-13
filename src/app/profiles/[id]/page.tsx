@@ -61,8 +61,11 @@ export default function ProfileDetailPage() {
         }
         actions={
           <>
-            <Link className="btn" href={`/import?profileId=${data.id}`}>
-              Import for profile
+            <Link className="btn btn-primary" href={`/setup?profileId=${data.id}`}>
+              Setup documents
+            </Link>
+            <Link className="btn" href={`/fetch?profileId=${data.id}`}>
+              Fetch jobs
             </Link>
             <button className="btn btn-danger" onClick={archive}>
               Archive

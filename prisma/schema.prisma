@@ -1,0 +1,271 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id        String   @id @default(cuid())
+  name      String
+  email     String   @unique
+  role      String   @default("TEAM_LEAD") // TEAM_LEAD | ADMINISTRATOR
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  batches            Batch[]            @relation("BatchCreator")
+  fetchPlans         FetchPlan[]        @relation("FetchPlanCreator")
+  aliasesConfirmed   CompanyAlias[]     @relation("AliasConfirmer")
+  auditLogs          AuditLog[]
+  approvedBatches    Batch[]            @relation("BatchApprover")
+}
+
+model Profile {
+  id        String   @id @default(cuid())
+  name      String
+  status    String   @default("ACTIVE") // ACTIVE | ARCHIVED
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Setup acknowledgements (intentionally empty lists)
+  closedClientsInitialized Boolean @default(false)
+  hotLeadsInitialized      Boolean @default(false)
+  runningDbInitialized     Boolean @default(false)
+
+  jobTitles              JobTitle[]
+  profileCompanyStatuses ProfileCompanyStatus[]
+  batches                Batch[]
+  batchRecords           BatchRecord[]
+  exports                ExportRecord[]
+}
+
+model Company {
+  id              String   @id @default(cuid())
+  canonicalName   String
+  normalizedName  String   @unique
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  aliases                CompanyAlias[]
+  profileStatuses        ProfileCompanyStatus[]
+  globalStatuses         GlobalCompanyStatus[]
+  jobs                   Job[]
+  matchedBatchRecords    BatchRecord[]          @relation("MatchedCompany")
+}
+
+model CompanyAlias {
+  id              String   @id @default(cuid())
+  companyId       String
+  alias           String
+  normalizedAlias String   @unique
+  source          String   @default("MANUAL") // MANUAL | IMPORT | REVIEW
+  confirmedById   String?
+  createdAt       DateTime @default(now())
+
+  company     Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  confirmedBy User?   @relation("AliasConfirmer", fields: [confirmedById], references: [id])
+}
+
+model ProfileCompanyStatus {
+  id             String   @id @default(cuid())
+  profileId      String
+  companyId      String
+  status         String // CLOSED_CLIENT | HOT_LEAD | RUNNING | ARCHIVED
+  sourceRecordId String?
+  active         Boolean  @default(true)
+  recordDate     DateTime?
+  archiveDate    DateTime?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  profile Profile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@unique([profileId, companyId, status])
+  @@index([profileId, status, active])
+  @@index([companyId])
+}
+
+model GlobalCompanyStatus {
+  id        String   @id @default(cuid())
+  companyId String
+  status    String   @default("STAFFING_AGENCY")
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@unique([companyId, status])
+  @@index([status, active])
+}
+
+model JobTitle {
+  id              String   @id @default(cuid())
+  profileId       String
+  title           String
+  normalizedTitle String
+  priority        Int      @default(0)
+  active          Boolean  @default(true)
+  createdAt       DateTime @default(now())
+
+  profile Profile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+
+  @@unique([profileId, normalizedTitle])
+  @@index([profileId, active])
+}
+
+model Job {
+  id                 String    @id @default(cuid())
+  companyId          String?
+  source             String? // INDEED | ZIPRECRUITER | SIMPLYHIRED | GLASSDOOR | CSV
+  sourceJobId        String?
+  originalTitle      String
+  normalizedTitle    String
+  originalUrl        String
+  normalizedUrl      String
+  state              String?
+  city               String?
+  postedDate         DateTime?
+  applicationMethod  String? // EASY_APPLY | ON_PLATFORM | EXTERNAL | UNKNOWN
+  pageStatus         String? // VALID | EXPIRED | UNAVAILABLE | INVALID | ERROR
+  pageValidationNote String?
+  createdAt          DateTime  @default(now())
+  lastVerifiedAt     DateTime?
+
+  company      Company?      @relation(fields: [companyId], references: [id])
+  batchRecords BatchRecord[]
+
+  @@index([normalizedUrl])
+  @@index([source, sourceJobId])
+  @@index([companyId, normalizedTitle])
+}
+
+model Batch {
+  id             String    @id @default(cuid())
+  type           String // REFERENCE_IMPORT | FRESH_UPLOAD | FETCH
+  profileId      String?
+  status         String    @default("PENDING") // PENDING | PROCESSING | COMPLETED | APPROVED | FAILED | ROLLED_BACK
+  listType       String? // CLOSED_CLIENT | HOT_LEAD | STAFFING_AGENCY | RUNNING | FRESH | JOB_TITLES
+  importMode     String? // REPLACE | ADD | UPDATE
+  sourceFilename String?
+  createdById    String?
+  approvedById   String?
+  createdAt      DateTime  @default(now())
+  approvedAt     DateTime?
+  filteredAt     DateTime?
+  errorReportJson String?
+
+  profile    Profile?      @relation(fields: [profileId], references: [id])
+  createdBy  User?         @relation("BatchCreator", fields: [createdById], references: [id])
+  approvedBy User?         @relation("BatchApprover", fields: [approvedById], references: [id])
+  records    BatchRecord[]
+  exports    ExportRecord[]
+  fetchPlan  FetchPlan?
+
+  @@index([profileId, type, status])
+}
+
+model BatchRecord {
+  id                   String   @id @default(cuid())
+  batchId              String
+  profileId            String?
+  jobId                String?
+  originalRowJson      String
+  resultStatus         String? // CLEAN | NEEDS_REVIEW | BLOCKED_* | DUPLICATE_* | etc.
+  primaryReason        String?
+  secondaryReasonsJson String?
+  matchedCompanyId     String?
+  matchedList          String?
+  matchConfidence      Float?
+  approved             Boolean  @default(false)
+  operatorRejected     Boolean  @default(false)
+  operatorRejectReason String?
+  createdAt            DateTime @default(now())
+
+  batch          Batch    @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  profile        Profile? @relation(fields: [profileId], references: [id])
+  job            Job?     @relation(fields: [jobId], references: [id])
+  matchedCompany Company? @relation("MatchedCompany", fields: [matchedCompanyId], references: [id])
+
+  @@index([batchId, resultStatus])
+  @@index([profileId, resultStatus])
+}
+
+model FetchPlan {
+  id              String   @id @default(cuid())
+  profilesJson    String
+  statesJson      String
+  titlesJson      String
+  sourcesJson     String
+  postingAgeDays  Int      @default(3)
+  maxResults      Int      @default(200)
+  status          String   @default("PLANNED") // PLANNED | RUNNING | PAUSED | COMPLETED | FAILED
+  createdById     String?
+  batchId         String?  @unique
+  createdAt       DateTime @default(now())
+  startedAt       DateTime?
+  completedAt     DateTime?
+
+  createdBy User?       @relation("FetchPlanCreator", fields: [createdById], references: [id])
+  batch     Batch?      @relation(fields: [batchId], references: [id])
+  tasks     FetchTask[]
+}
+
+model FetchTask {
+  id             String    @id @default(cuid())
+  fetchPlanId    String
+  source         String
+  state          String
+  jobTitle       String
+  status         String    @default("PENDING") // PENDING | RUNNING | COMPLETED | FAILED | RETRYING
+  rawCount       Int       @default(0)
+  validatedCount Int       @default(0)
+  errorMessage   String?
+  startedAt      DateTime?
+  completedAt    DateTime?
+
+  fetchPlan FetchPlan @relation(fields: [fetchPlanId], references: [id], onDelete: Cascade)
+
+  @@index([fetchPlanId, status])
+}
+
+model ExportRecord {
+  id           String   @id @default(cuid())
+  batchId      String
+  profileId    String?
+  exportType   String // CLEAN | REJECTED | AUDIT
+  filename     String
+  rowCount     Int
+  content      String // CSV content stored for re-download
+  createdAt    DateTime @default(now())
+
+  batch   Batch    @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  profile Profile? @relation(fields: [profileId], references: [id])
+
+  @@index([batchId, exportType])
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  userId     String?
+  action     String
+  entityType String?
+  entityId   String?
+  detailsJson String?
+  createdAt  DateTime @default(now())
+
+  user User? @relation(fields: [userId], references: [id])
+
+  @@index([entityType, entityId])
+  @@index([createdAt])
+}
+
+model SystemSetting {
+  id        String   @id @default(cuid())
+  key       String   @unique
+  value     String
+  updatedAt DateTime @updatedAt
+}

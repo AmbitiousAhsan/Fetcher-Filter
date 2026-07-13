@@ -1,0 +1,9 @@
+Date,Company Name,Job Title,Job Link,Checkbox,Extra Column
+07/13/2026,Horizon RCM Services,Medical Biller,https://www.indeed.com/viewjob?jk=sample001aaaaaa,yes,note-a
+07/13/2026,MedStaff Solutions LLC,Medical Biller,https://www.indeed.com/viewjob?jk=sample002bbbbbb,yes,agency
+07/13/2026,Summit Medical Group,Medical Coding Specialist,https://www.indeed.com/viewjob?jk=sample003cccccc,,closed
+07/13/2026,CareFirst Health,AR Specialist,https://www.indeed.com/viewjob?jk=sample004dddddd,,hot
+07/13/2026,Lakeside Medical Center,Billing Coordinator,https://www.indeed.com/viewjob?jk=sample005eeeeee,yes,
+07/13/2026,Lakeside Medical Center,Claims Specialist,https://www.indeed.com/viewjob?jk=sample006ffffff,yes,dup-company
+07/13/2026,Pacific Coast Clinics,Medical Biller,not-a-valid-url,yes,bad-link
+07/13/2026,,Medical Biller,https://www.indeed.com/viewjob?jk=sample007gggggg,yes,missing-co
